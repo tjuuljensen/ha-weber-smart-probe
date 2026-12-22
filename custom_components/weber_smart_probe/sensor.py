@@ -55,6 +55,13 @@ class WeberProbeTemperature(SensorEntity):
         """Mark the sensor unavailable when no live Bluetooth reading exists."""
         return self._coordinator.connected and self._coordinator.temperature is not None
 
+    @property
+    def extra_state_attributes(self) -> dict[str, str] | None:
+        """Expose the time of the most recent valid temperature reading."""
+        if (last_measurement_at := self._coordinator.last_measurement_at) is None:
+            return None
+        return {"last_measurement_at": last_measurement_at.isoformat()}
+
     async def async_added_to_hass(self) -> None:
         """Listen for temperature or connection changes."""
         await super().async_added_to_hass()

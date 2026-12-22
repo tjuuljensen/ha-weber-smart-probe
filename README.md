@@ -24,6 +24,8 @@ The observed device is model 3400590, firmware 2.0.7. It advertises Weber manufa
 
 The sensor may be unavailable while the probe is out of range, asleep, or connected to another Bluetooth client. The body temperature, battery state, LED behavior, and other frame fields are not decoded. Use a suitably rated probe placement and follow Weber's temperature limits; this integration does not control the grill.
 
+The temperature sensor includes a `last_measurement_at` UTC timestamp. It updates for every valid probe reading, even if the temperature does not change, and retains the last timestamp while the sensor is unavailable.
+
 The diagnostic signal sensor reports the last Bluetooth advertisement RSSI in dBm and includes a `last_advertisement` timestamp. It is not a continuous measurement of an active connection: the value may remain unchanged while the probe is connected. A value closer to zero generally means a stronger received signal.
 
 ## Removal

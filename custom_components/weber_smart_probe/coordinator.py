@@ -31,6 +31,7 @@ class ProbeCoordinator:
         self.hass = hass
         self.address = address
         self.temperature: float | None = None
+        self.last_measurement_at: datetime | None = None
         self.connected = False
         self.advertisement_rssi: int | None = None
         self.last_advertisement: datetime | None = None
@@ -54,10 +55,10 @@ class ProbeCoordinator:
         if temperature is None:
             _LOGGER.debug("Ignoring unrecognized temperature frame from %s", self.address)
             return
-        if self.temperature != temperature or not self.connected:
-            self.temperature = temperature
-            self.connected = True
-            self._notify_listeners()
+        self.temperature = temperature
+        self.last_measurement_at = datetime.now(timezone.utc)
+        self.connected = True
+        self._notify_listeners()
 
     @callback
     def async_update_signal(self) -> None:
