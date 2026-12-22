@@ -1,12 +1,20 @@
 # Weber Smart Probe for Home Assistant
 
+![Red Weber kettle icon](custom_components/weber_smart_probe/brand/icon.png)
+
 Read the probe-tip temperature from a Weber Connect Smart Probe and Grate Sensor over local Bluetooth. The integration creates one temperature sensor in degrees Celsius. It does not require the Weber app or a cloud account.
 
+This is an unofficial community integration and is not affiliated with Weber.
+
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
-1. Copy `custom_components/weber_smart_probe` to `/config/custom_components/weber_smart_probe` on the Home Assistant host.
-2. Restart Home Assistant Core.
-3. Keep the probe near a connectable Bluetooth adapter or ESPHome Bluetooth proxy. In **Settings > Devices & services**, add **Weber Smart Probe** and select the discovered probe. Home Assistant may also propose it automatically.
+On Home Assistant 2026.12 or later, add `https://github.com/tjuuljensen/ha-weber-smart-probe` as a custom **Integration** repository in the Marketplace, then install **Weber Smart Probe**. The repository must be public on GitHub before this method is available.
+
+For a manual installation, copy `custom_components/weber_smart_probe` to `/config/custom_components/weber_smart_probe` on the Home Assistant host and restart Home Assistant Core.
+<!-- ha-marketplace:exclude-end -->
+
+Keep the probe near a connectable Bluetooth adapter or ESPHome Bluetooth proxy. In **Settings > Devices & services**, add **Weber Smart Probe** and select the discovered probe. Home Assistant may also propose it automatically.
 
 The probe must be awake and advertising during setup. If another device holds its Bluetooth connection, the temperature may stay unavailable until that connection is released. The integration reconnects automatically after a lost connection.
 

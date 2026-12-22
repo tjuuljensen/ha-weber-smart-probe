@@ -8,11 +8,14 @@
       "service_uuid": "0000fc76-0000-1000-8000-00805f9b34fb"
     }
   ],
+  "categories": ["appliances_cleaning.cooking"],
   "codeowners": ["@tjuuljensen"],
   "config_flow": true,
+  "connectivity": ["bluetooth"],
   "dependencies": ["bluetooth_adapters"],
   "documentation": "https://github.com/tjuuljensen/ha-weber-smart-probe",
   "integration_type": "device",
   "iot_class": "local_push",
+  "issue_tracker": "https://github.com/tjuuljensen/ha-weber-smart-probe/issues",
   "version": "0.1.0"
 }
