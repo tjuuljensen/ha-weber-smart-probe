@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
+from time import monotonic
 
 from bleak.backends.device import BLEDevice
 from bleak.exc import BleakError
@@ -19,6 +21,7 @@ from .protocol import probe_temperature_celsius
 _LOGGER = logging.getLogger(__name__)
 _RECONNECT_DELAY = 30
 _READ_INTERVAL = 60
+_SIGNAL_INTERVAL = 15
 
 
 class ProbeCoordinator:
@@ -29,6 +32,9 @@ class ProbeCoordinator:
         self.address = address
         self.temperature: float | None = None
         self.connected = False
+        self.advertisement_rssi: int | None = None
+        self.last_advertisement: datetime | None = None
+        self._advertisement_time: float | None = None
         self._listeners: set[Callable[[], None]] = set()
 
     @callback
@@ -52,6 +58,26 @@ class ProbeCoordinator:
             self.temperature = temperature
             self.connected = True
             self._notify_listeners()
+
+    @callback
+    def async_update_signal(self) -> None:
+        """Record the latest advertisement seen by a connectable scanner."""
+        service_info = bluetooth.async_last_service_info(
+            self.hass, self.address, connectable=True
+        )
+        if service_info is None or service_info.time == self._advertisement_time:
+            return
+        age = max(0.0, monotonic() - service_info.time)
+        self._advertisement_time = service_info.time
+        self.advertisement_rssi = service_info.rssi
+        self.last_advertisement = datetime.now(timezone.utc) - timedelta(seconds=age)
+        self._notify_listeners()
+
+    async def async_monitor_signal(self) -> None:
+        """Check cached advertisements, including RSSI-only updates."""
+        while True:
+            self.async_update_signal()
+            await asyncio.sleep(_SIGNAL_INTERVAL)
 
     async def async_run(self) -> None:
         """Reconnect after temporary loss of the device or Bluetooth adapter."""
