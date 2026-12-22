@@ -1,0 +1,27 @@
+"""Weber Connect Smart Probe integration."""
+
+from __future__ import annotations
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+
+from .const import CONF_ADDRESS
+from .coordinator import ProbeCoordinator
+
+PLATFORMS = ["sensor"]
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Set up the temperature sensor and its Bluetooth reader."""
+    coordinator = ProbeCoordinator(hass, entry.data[CONF_ADDRESS])
+    entry.runtime_data = coordinator
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_create_background_task(
+        hass, coordinator.async_run(), f"weber_smart_probe_{entry.entry_id}"
+    )
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Unload the sensor; Home Assistant cancels the entry's reader task."""
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

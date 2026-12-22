@@ -1,0 +1,21 @@
+{
+  "config": {
+    "step": {
+      "bluetooth_confirm": {
+        "title": "Add Weber Smart Probe",
+        "description": "Connect to this Weber Smart Probe to read its temperature."
+      },
+      "user": {
+        "title": "Select Weber Smart Probe",
+        "data": {
+          "address": "Probe"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This probe is already configured.",
+      "no_devices_found": "No supported Weber Smart Probe is visible to a connectable Bluetooth adapter.",
+      "unsupported_device": "This Bluetooth device is not a supported Weber Smart Probe."
+    }
+  }
+}

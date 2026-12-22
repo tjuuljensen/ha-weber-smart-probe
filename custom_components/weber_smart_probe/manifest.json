@@ -1,0 +1,18 @@
+{
+  "domain": "weber_smart_probe",
+  "name": "Weber Smart Probe",
+  "bluetooth": [
+    {
+      "connectable": true,
+      "manufacturer_id": 3570,
+      "service_uuid": "0000fc76-0000-1000-8000-00805f9b34fb"
+    }
+  ],
+  "codeowners": ["@tjuuljensen"],
+  "config_flow": true,
+  "dependencies": ["bluetooth_adapters"],
+  "documentation": "https://github.com/tjuuljensen/ha-weber-smart-probe",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "version": "0.1.0"
+}
