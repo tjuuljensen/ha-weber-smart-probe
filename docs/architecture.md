@@ -1,15 +1,71 @@
-# Ownership and protocol notes
+# How Weber Smart Probe works
 
-This repository is the authoritative source for the `weber_smart_probe` custom integration. HomeAssistantConfig may reference its entities but does not vendor this source. Deployment target is `/config/custom_components/weber_smart_probe`; no deployment or runtime configuration is performed by repository creation. If installed manually, rollback is to remove the integration entry and deployed directory, then restart Core. Any automations built on the temperature entity must be reviewed separately before removal.
+Home Assistant uses two Bluetooth data sources for the same probe. A broadcast
+identifies the device and supplies the signal strength. An active connection
+delivers the tip and body temperatures, measurement interval and firmware
+revision. Signal strength can update independently of temperature.
 
-The integration reads a ten-byte value from GATT characteristic `a0eb972a-6386-4f84-abf2-bcdb9b463908`. Bytes 6 and 7 (zero based) are an observed little-endian signed integer in tenths of a degree Celsius. A room-temperature frame with `11 01` decoded to 27.3 °C; warming the probe yielded `5e 01`, or 35.0 °C. These readings were compared with the Weber iPhone app. Other bytes have no assigned meaning here. The decoder rejects unknown frame lengths, values below absolute zero, and values above the package's documented maximum.
+For setup and connection problems, see the [user guide](../README.md).
+The [Bluetooth observations](bluetooth.md) record the tested hardware, captured
+frames and limits of the available evidence.
 
-Discovery requires both Weber manufacturer ID 3570 and advertised service UUID `0000fc76-0000-1000-8000-00805f9b34fb`. Bluetooth is managed by Home Assistant. The integration maintains one read/notify connection, retries after loss, and does not write GATT values. Concurrent operation with the Weber app has not been verified. This protocol was observed on one physical unit and should be tested on additional firmware and devices before claiming broader support. Decoder bounds use absolute zero and the package's documented 421 °C maximum; they do not establish the probe's minimum operating temperature.
+## Discovery and device identity
 
-## First live validation
+The [integration manifest](../custom_components/weber_smart_probe/manifest.json)
+and [setup flow](../custom_components/weber_smart_probe/config_flow.py) match
+connectable advertisements containing both Weber manufacturer ID `3570`
+(`0x0df2`) and service UUID `0000fc76-0000-1000-8000-00805f9b34fb`.
+Checking both identifiers avoids offering unrelated Weber devices.
 
-On 2026-12-22, the component was copied to an HA Yellow running Core 2026.12.3, `ha core check` passed, and Core restarted. The Bluetooth config entry created one temperature sensor. With iPhone Bluetooth off, the sensor reported about 26 °C at room temperature and 35.1 °C while the metal tip was held by hand. With iPhone Bluetooth on during initial setup, the sensor was unavailable; whether both clients can operate concurrently is still unverified.
+Automatic discovery and manual selection use the same Bluetooth address as
+the unique ID. Home Assistant stores that address in the configuration entry
+and groups all four [sensor entities](../custom_components/weber_smart_probe/sensor.py)
+under one device.
 
-## Publication state
+## Temperature readings
 
-The repository is prepared for HACS and the Home Assistant Marketplace but has no GitHub remote or release yet. Installation from the Marketplace requires a public GitHub repository. Before publishing, confirm the repository name in `manifest.json` and the README, enable GitHub issues, set a description and relevant topics, then run the HACS and hassfest workflows. A release is recommended for installation and required for catalog submission. The red Weber brand asset is documented in [brand-assets.md](brand-assets.md) and is excluded from the MIT license.
+Each entry has a [coordinator](../custom_components/weber_smart_probe/coordinator.py)
+that asks Home Assistant for a connectable Bluetooth device. It subscribes to
+notifications on GATT characteristic `a0eb972a-6386-4f84-abf2-bcdb9b463908`,
+reads it immediately and reads it again every 60 seconds while connected.
+The integration does not change probe settings.
+
+The [decoder](../custom_components/weber_smart_probe/protocol.py) accepts
+ten-byte frames. It reads bytes 6–7 for the tip and 8–9 for the housing,
+counting from zero. Both are interpreted as signed little-endian integers
+in tenths of a degree Celsius. The decoder applies the existing sanity bounds
+of absolute zero to 421 °C to each field separately. These bounds do not
+define safe operating temperatures for either part.
+
+Each valid tip reading updates `last_measurement_at`, even when the value
+stays the same. A malformed body field makes only Body temperature unavailable.
+Frames with an invalid length or tip reading are ignored. On disconnect,
+the coordinator marks both temperatures and the interval unavailable, keeps
+the previous timestamp in memory and waits 30 seconds before trying again.
+
+## Connection diagnostics
+
+After the first temperature read on each connection, the coordinator reads
+Measurement Interval (`2A21`) as unsigned little-endian seconds. Zero or a
+missing value leaves the interval unavailable. This is the probe's sampling
+interval. The 60-second fallback read runs independently.
+
+Firmware Revision (`2A26`) supplies the device registry's `sw_version`.
+An unreadable or empty revision leaves the last known version intact.
+Each optional read has its own timeout and can fail independently.
+
+## Signal strength
+
+A separate task checks Home Assistant's Bluetooth cache every 15 seconds.
+When it finds a new advertisement, it records the received signal strength
+(RSSI) in dBm and uses the age of the advertisement to calculate
+`last_advertisement` in UTC. Checking the cache does not generate a new
+measurement. The last signal value can remain visible after a disconnect.
+
+## Source and runtime
+
+This repository maintains [the integration](../custom_components/weber_smart_probe).
+Home Assistant loads it from `custom_components/weber_smart_probe` in its
+configuration folder. HomeAssistantConfig can reference the entities and does
+not keep a separate copy of the integration. Dashboards and automations have
+their own configuration and may need changes when a probe is removed.

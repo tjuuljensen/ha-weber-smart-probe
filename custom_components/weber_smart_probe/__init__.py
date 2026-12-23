@@ -13,7 +13,7 @@ PLATFORMS = ["sensor"]
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the probe sensors and their Bluetooth readers."""
-    coordinator = ProbeCoordinator(hass, entry.data[CONF_ADDRESS])
+    coordinator = ProbeCoordinator(hass, entry.data[CONF_ADDRESS], entry.entry_id)
     entry.runtime_data = coordinator
     coordinator.async_update_signal()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

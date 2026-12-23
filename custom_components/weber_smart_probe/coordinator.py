@@ -14,9 +14,20 @@ from bleak_retry_connector import BleakClientWithServiceCache, establish_connect
 
 from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 
-from .const import TEMPERATURE_CHARACTERISTIC
-from .protocol import probe_temperature_celsius
+from .const import (
+    DOMAIN,
+    FIRMWARE_REVISION_CHARACTERISTIC,
+    MEASUREMENT_INTERVAL_CHARACTERISTIC,
+    TEMPERATURE_CHARACTERISTIC,
+)
+from .protocol import (
+    body_temperature_celsius,
+    firmware_revision,
+    measurement_interval_seconds,
+    probe_temperature_celsius,
+)
 
 _LOGGER = logging.getLogger(__name__)
 _RECONNECT_DELAY = 30
@@ -27,10 +38,13 @@ _SIGNAL_INTERVAL = 15
 class ProbeCoordinator:
     """Keep the latest probe temperature and notify entities of changes."""
 
-    def __init__(self, hass: HomeAssistant, address: str) -> None:
+    def __init__(self, hass: HomeAssistant, address: str, entry_id: str) -> None:
         self.hass = hass
         self.address = address
+        self._entry_id = entry_id
         self.temperature: float | None = None
+        self.body_temperature: float | None = None
+        self.measurement_interval: int | None = None
         self.last_measurement_at: datetime | None = None
         self.connected = False
         self.advertisement_rssi: int | None = None
@@ -56,6 +70,7 @@ class ProbeCoordinator:
             _LOGGER.debug("Ignoring unrecognized temperature frame from %s", self.address)
             return
         self.temperature = temperature
+        self.body_temperature = body_temperature_celsius(payload)
         self.last_measurement_at = datetime.now(timezone.utc)
         self.connected = True
         self._notify_listeners()
@@ -91,10 +106,42 @@ class ProbeCoordinator:
                     await self._async_session(device)
                 except (BleakError, OSError, TimeoutError) as err:
                     _LOGGER.debug("Could not read Weber Smart Probe %s: %s", self.address, err)
-            if self.connected:
+            if self.connected or self.measurement_interval is not None:
                 self.connected = False
+                self.measurement_interval = None
                 self._notify_listeners()
             await asyncio.sleep(_RECONNECT_DELAY)
+
+    async def _async_read_optional(
+        self, client: BleakClientWithServiceCache, uuid: str
+    ) -> bytes | bytearray:
+        """Keep missing or unresponsive diagnostics from breaking the session."""
+        try:
+            async with asyncio.timeout(10):
+                return await client.read_gatt_char(uuid)
+        except (BleakError, OSError, TimeoutError) as err:
+            _LOGGER.debug("Could not read %s from %s: %s", uuid, self.address, err)
+            return b""
+
+    async def _async_read_diagnostics(self, client: BleakClientWithServiceCache) -> None:
+        """Refresh connection settings and the registered device's firmware."""
+        interval = measurement_interval_seconds(
+            await self._async_read_optional(client, MEASUREMENT_INTERVAL_CHARACTERISTIC)
+        )
+        if interval != self.measurement_interval:
+            self.measurement_interval = interval
+            self._notify_listeners()
+
+        version = firmware_revision(
+            await self._async_read_optional(client, FIRMWARE_REVISION_CHARACTERISTIC)
+        )
+        if version is not None:
+            registry = dr.async_get(self.hass)
+            device = registry.async_get_device_by_identifier(
+                (DOMAIN, self.address), self._entry_id
+            )
+            if device is not None and device.sw_version != version:
+                registry.async_update_device(device.id, sw_version=version)
 
     async def _async_session(self, device: BLEDevice) -> None:
         disconnected = asyncio.Event()
@@ -112,6 +159,7 @@ class ProbeCoordinator:
                 TEMPERATURE_CHARACTERISTIC,
                 await client.read_gatt_char(TEMPERATURE_CHARACTERISTIC),
             )
+            await self._async_read_diagnostics(client)
             while not disconnected.is_set():
                 try:
                     await asyncio.wait_for(disconnected.wait(), timeout=_READ_INTERVAL)

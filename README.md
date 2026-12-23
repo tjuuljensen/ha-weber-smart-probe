@@ -2,32 +2,114 @@
 
 ![Red Weber kettle icon](custom_components/weber_smart_probe/brand/icon.png)
 
-Read the probe-tip temperature from a Weber Connect Smart Probe and Grate Sensor over local Bluetooth. The integration creates a temperature sensor in degrees Celsius and a diagnostic sensor for the last advertised signal strength. It does not require the Weber app or a cloud account.
+Track the temperature at the metal tip of a **Weber Connect Smart Probe and Grate Sensor**
+in Home Assistant. Readings arrive over local Bluetooth without the Weber app
+or a Weber account.
 
-This is an unofficial community integration and is not affiliated with Weber.
+This community integration is independent of Weber. It does not report battery
+level or control the grill. Follow Weber's guidance on probe placement and
+temperature limits.
+
+## Before you start
+
+- Use Home Assistant **2026.12 or later** with an administrator account.
+- Set up [Bluetooth](https://www.home-assistant.io/integrations/bluetooth/)
+  with an adapter or ESPHome Bluetooth proxy that supports active connections.
+  Home Assistant can discover the probe from a broadcast, but it needs a
+  connection to read the temperature.
+- Wake the probe and keep it near the adapter or proxy.
 
 <!-- ha-marketplace:exclude-start -->
-## Installation
+## Install the integration
 
-On Home Assistant 2026.12 or later, add `https://github.com/tjuuljensen/ha-weber-smart-probe` as a custom **Integration** repository in the Marketplace, then install **Weber Smart Probe**. The repository must be public on GitHub before this method is available.
+### Home Assistant Marketplace
 
-For a manual installation, copy `custom_components/weber_smart_probe` to `/config/custom_components/weber_smart_probe` on the Home Assistant host and restart Home Assistant Core.
+1. Open **Settings > Marketplace**. If **Weber Smart Probe** is already listed,
+   skip to step 3. Otherwise, select **Add from link**.
+2. Enter `https://github.com/tjuuljensen/ha-weber-smart-probe` and select **Add**.
+   Connect GitHub if prompted. If asked for the repository type, choose **Integration**.
+3. Open **Weber Smart Probe** and select **Install**. Restart Home Assistant if prompted.
+
+### Manual installation
+
+1. Download and extract this repository using **Code > Download ZIP** on GitHub.
+2. In your Home Assistant configuration folder (the one containing
+   `configuration.yaml`), create `custom_components` if needed.
+3. Copy the entire [weber_smart_probe](custom_components/weber_smart_probe)
+   folder from the archive's `custom_components` directory into yours.
+   Check that `custom_components/weber_smart_probe/manifest.json` exists.
+4. Restart Home Assistant.
+
 <!-- ha-marketplace:exclude-end -->
 
-Keep the probe near a connectable Bluetooth adapter or ESPHome Bluetooth proxy. In **Settings > Devices & services**, add **Weber Smart Probe** and select the discovered probe. Home Assistant may also propose it automatically.
+## Add your probe
 
-The probe must be awake and advertising during setup. If another device holds its Bluetooth connection, the temperature may stay unavailable until that connection is released. The integration reconnects automatically after a lost connection.
+1. Open **Settings > Devices & services**.
+2. If the probe appears under **Discovered**, select **Add** and confirm.
+   Otherwise, select **Add integration**, search for **Weber Smart Probe**
+   and select your probe from the list.
+3. Open the **Weber Smart Probe** device. **Probe temperature** should show
+   a reading once Home Assistant receives the first measurement.
 
-## Supported device and behavior
+## Use the sensors
 
-The observed device is model 3400590, firmware 2.0.7. It advertises Weber manufacturer ID `0x0df2` and service UUID `0xfc76`. The temperature comes from a read and notify GATT characteristic; advertisements alone did not contain the changing temperature in our tests.
+Add **Probe temperature** to your dashboard or use it to trigger a notification
+when the tip temperature rises above a target you choose. If you use an
+automation, consider a separate alert for when the sensor becomes **Unavailable**.
 
-The sensor may be unavailable while the probe is out of range, asleep, or connected to another Bluetooth client. The body temperature, battery state, LED behavior, and other frame fields are not decoded. Use a suitably rated probe placement and follow Weber's temperature limits; this integration does not control the grill.
+### Device information and diagnostics
 
-The temperature sensor includes a `last_measurement_at` UTC timestamp. It updates for every valid probe reading, even if the temperature does not change, and retains the last timestamp while the sensor is unavailable.
+Open the probe's device page to see its **Firmware** version when available.
+Under **Diagnostics**, **Body temperature** shows the estimated temperature
+inside the round electronics housing. Use the metal tip for food or grate
+temperature.
 
-The diagnostic signal sensor reports the last Bluetooth advertisement RSSI in dBm and includes a `last_advertisement` timestamp. It is not a continuous measurement of an active connection: the value may remain unchanged while the probe is connected. A value closer to zero generally means a stronger received signal.
+**Measurement interval** shows the probe's configured time between samples
+in seconds. The tested probe reported 2 seconds. Bluetooth delivery times can
+vary. Home Assistant reads the interval and firmware each time it connects.
+If either value is missing, the temperature sensors can still work.
 
-## Removal
+### Check that readings are current
 
-Remove the integration entry in **Settings > Devices & services**. To uninstall the code, delete `/config/custom_components/weber_smart_probe` and restart Home Assistant Core.
+In [Settings > Tools > States](https://www.home-assistant.io/docs/tools/dev-tools/#states-tab),
+find the two entities below and look at their timestamps. Both use UTC.
+
+| Entity | What to look for |
+| --- | --- |
+| **Probe temperature** | `last_measurement_at` advances with each valid reading, even when the temperature stays the same. The probe reports in °C. |
+| **Last advertised signal strength** | `last_advertisement` tells you when Home Assistant last heard a Bluetooth broadcast. Values closer to zero indicate a stronger signal. For example, −55 dBm is stronger than −80 dBm. |
+
+The signal reading can stay unchanged throughout a cook while the probe is
+connected. If `last_measurement_at` keeps advancing, Home Assistant is still
+receiving temperatures.
+
+## Troubleshooting
+
+| Symptom | What to do |
+| --- | --- |
+| The probe is missing from the list | Wake it, move it closer and check that the adapter or proxy can make active connections. Open **Add integration** again to refresh the list. |
+| The temperature stays **Unavailable** | Check that the probe is awake and in range. Home Assistant retries automatically after a 30-second pause. If a phone may be connected to the probe, try disconnecting the probe in the Weber app or briefly turning off Bluetooth on that phone to see whether readings resume. |
+| Home Assistant says the probe is already configured | Open the existing **Weber Smart Probe** entry in **Settings > Devices & services** to find its device and sensors. |
+
+## Update or remove the integration
+
+Back up Home Assistant before updating. For a [Marketplace](https://www.home-assistant.io/integrations/marketplace/)
+installation, use **Settings > Updates**. For a manual installation, replace
+the `weber_smart_probe` folder with the new copy. Restart Home Assistant and
+[check for fresh readings](#check-that-readings-are-current). If the update
+fails, restore the backup.
+
+To remove a probe, first review any dashboards and automations that use it.
+Delete its entry under **Settings > Devices & services > Weber Smart Probe**.
+After removing the last probe, you can also uninstall the integration.
+
+- **Marketplace** — Open **Weber Smart Probe** in the Marketplace, select
+  **Uninstall** from the three-dot menu and restart Home Assistant if prompted.
+- **Manual installation** — Delete only `custom_components/weber_smart_probe`
+  and restart Home Assistant.
+
+## Further reading
+
+- [How the integration works](docs/architecture.md)
+- [Bluetooth measurements and tested hardware](docs/bluetooth.md)
+- [MIT license](LICENSE) and [Weber artwork attribution](docs/brand-assets.md)
