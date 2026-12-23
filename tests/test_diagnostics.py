@@ -25,6 +25,8 @@ from custom_components.weber_smart_probe.const import (
 )
 
 ADDRESS = "00:11:22:33:44:55"
+LOCAL = "00:11:22:33:44:66"
+PROXY = "00:11:22:33:44:77"
 FRAME = bytearray.fromhex("46 02 00 00 64 02 f9 00 0e 01")
 
 
@@ -88,6 +90,61 @@ class TestDiagnostics(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.tip.available)
         self.assertEqual(self.tip.native_value, 24.9)
 
+    async def test_advertisement_and_connection_can_use_different_adapters(self) -> None:
+        local = Mock(source=LOCAL)
+        proxy = Mock(source=PROXY)
+        local.get_allocations.return_value = SimpleNamespace(allocated=[])
+        proxy.get_allocations.return_value = SimpleNamespace(allocated=[ADDRESS])
+        received = coordinator.monotonic()
+        with (
+            patch.object(coordinator.bluetooth, "async_last_service_info") as latest,
+            patch.object(
+                coordinator.bluetooth, "async_current_scanners", return_value=[local, proxy]
+            ),
+        ):
+            self.assertIsNone(self.signal.extra_state_attributes)
+            self.assertIsNone(self.connectivity.extra_state_attributes)
+            latest.return_value = SimpleNamespace(time=received, source=LOCAL, rssi=-78)
+            self.probe.async_update_signal()
+            self.probe._handle_frame(None, FRAME)
+            self.assertEqual(self.signal.native_value, -78)
+            self.assertEqual(
+                self.signal.extra_state_attributes,
+                {
+                    "last_advertisement": self.probe.last_advertisement.isoformat(),
+                    "advertisement_source": LOCAL,
+                },
+            )
+            self.assertEqual(
+                self.connectivity.extra_state_attributes, {"connection_source": PROXY}
+            )
+
+            # A different scanner can report the same packet at the same time.
+            latest.return_value = SimpleNamespace(time=received, source=PROXY, rssi=-55)
+            self.probe.async_update_signal()
+            latest.return_value = None
+            self.probe.async_update_signal()
+            self.assertEqual(self.signal.native_value, -55)
+            self.assertEqual(self.signal.extra_state_attributes["advertisement_source"], PROXY)
+
+    async def test_missing_and_ambiguous_connection_slots(self) -> None:
+        local = Mock(source=LOCAL)
+        proxy = Mock(source=PROXY)
+        local.get_allocations.return_value = None
+        proxy.get_allocations.return_value = SimpleNamespace(allocated=[LOCAL])
+        with patch.object(
+            coordinator.bluetooth, "async_current_scanners", return_value=[local, proxy]
+        ):
+            self.probe._handle_frame(None, FRAME)
+            self.assertTrue(self.connectivity.is_on)
+            self.assertIsNone(self.connectivity.extra_state_attributes)
+            local.get_allocations.return_value = SimpleNamespace(allocated=[ADDRESS])
+            self.assertEqual(
+                self.connectivity.extra_state_attributes, {"connection_source": LOCAL}
+            )
+            proxy.get_allocations.return_value = SimpleNamespace(allocated=[ADDRESS])
+            self.assertIsNone(self.connectivity.extra_state_attributes)
+
     async def test_optional_reads_fail_independently(self) -> None:
         client = AsyncMock()
         client.read_gatt_char.side_effect = [
@@ -126,6 +183,12 @@ class TestDiagnostics(unittest.IsolatedAsyncioTestCase):
         client.start_notify.side_effect = start_notify
         states = []
         connections = []
+        sources = []
+        scanner = Mock(source=PROXY)
+        scanner.get_allocations.return_value = SimpleNamespace(allocated=[ADDRESS])
+        self.probe.async_add_listener(
+            lambda: sources.append(self.connectivity.extra_state_attributes)
+        )
         self.probe.async_add_listener(
             lambda: connections.append(
                 (self.connectivity.state, self.trend.state if self.trend.available else None)
@@ -138,11 +201,13 @@ class TestDiagnostics(unittest.IsolatedAsyncioTestCase):
         )
 
         async def connect(*args, disconnected_callback, **kwargs):
+            scanner.source = LOCAL if connections else PROXY
             asyncio.get_running_loop().call_soon(disconnected_callback, client)
             return client
 
         with (
             patch.object(coordinator.bluetooth, "async_ble_device_from_address"),
+            patch.object(coordinator.bluetooth, "async_current_scanners", return_value=[scanner]),
             patch.object(coordinator, "establish_connection", connect),
             patch.object(coordinator, "monotonic", side_effect=[0, 15, 30, 45]),
             patch.object(
@@ -153,6 +218,10 @@ class TestDiagnostics(unittest.IsolatedAsyncioTestCase):
             async with asyncio.timeout(2):
                 await self.probe.async_run()
 
+        self.assertEqual(
+            sources,
+            [{"connection_source": PROXY}] * 4 + [None, {"connection_source": LOCAL}, None],
+        )
         self.assertEqual(
             connections,
             [

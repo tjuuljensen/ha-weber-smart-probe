@@ -29,3 +29,10 @@ class WeberProbeConnectivity(WeberProbeEntity, BinarySensorEntity):
     def is_on(self) -> bool:
         """Remain available when the probe disconnects."""
         return self._coordinator.connected
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str] | None:
+        """Identify the adapter holding the connection when known."""
+        if source := self._coordinator.connection_source:
+            return {"connection_source": source}
+        return None

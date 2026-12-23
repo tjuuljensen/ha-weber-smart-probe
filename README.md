@@ -102,6 +102,20 @@ The signal reading can stay unchanged throughout a cook while the probe is
 connected. If `last_measurement_at` keeps advancing, Home Assistant is still
 receiving temperatures.
 
+### Which Bluetooth adapter is in use?
+
+In **Settings > Tools > States**, compare these attributes with the adapter
+addresses in **Settings > Connectivity > Bluetooth > Adapters**.
+
+| Entity | Attribute | What it identifies |
+| --- | --- | --- |
+| **Last advertised signal strength** | `advertisement_source` | The adapter or proxy that measured the displayed signal strength. It stays with the last broadcast even after a disconnect. |
+| **Connectivity** | `connection_source` | The adapter or proxy carrying live temperature readings. The attribute is absent while disconnected or when Home Assistant cannot identify a single source. |
+
+For example, the built-in adapter may hear a broadcast at −78 dBm while
+an ESPHome proxy handles the connection. In that case, the −78 dBm reading
+tells you nothing about the signal at the proxy.
+
 ## Troubleshooting
 
 | Symptom | What to do |

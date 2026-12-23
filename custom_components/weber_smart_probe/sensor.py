@@ -143,7 +143,10 @@ class WeberProbeSignal(WeberProbeSensor):
 
     @property
     def extra_state_attributes(self) -> dict[str, str] | None:
-        """Expose when the signal strength was observed."""
+        """Report when and where the displayed signal was observed."""
         if (last_advertisement := self._coordinator.last_advertisement) is None:
             return None
-        return {"last_advertisement": last_advertisement.isoformat()}
+        attributes = {"last_advertisement": last_advertisement.isoformat()}
+        if source := self._coordinator.advertisement_source:
+            attributes["advertisement_source"] = source
+        return attributes

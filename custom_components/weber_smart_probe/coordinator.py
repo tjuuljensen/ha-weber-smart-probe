@@ -50,6 +50,7 @@ class ProbeCoordinator:
         self.last_measurement_at: datetime | None = None
         self.connected = False
         self.advertisement_rssi: int | None = None
+        self.advertisement_source: str | None = None
         self.last_advertisement: datetime | None = None
         self._advertisement_time: float | None = None
         self._listeners: set[Callable[[], None]] = set()
@@ -78,17 +79,36 @@ class ProbeCoordinator:
         self.connected = True
         self._notify_listeners()
 
+    @property
+    def connection_source(self) -> str | None:
+        """Identify the live connection from the scanners' in-memory slot lists."""
+        if not self.connected:
+            return None
+
+        # HA can route a connection through a different scanner than the one
+        # that heard the advertisement. Slot reports can also arrive late.
+        sources = {
+            scanner.source
+            for scanner in bluetooth.async_current_scanners(self.hass)
+            if (slots := scanner.get_allocations()) and self.address in slots.allocated
+        }
+        return sources.pop() if len(sources) == 1 else None
+
     @callback
     def async_update_signal(self) -> None:
         """Record the latest advertisement seen by a connectable scanner."""
         service_info = bluetooth.async_last_service_info(
             self.hass, self.address, connectable=True
         )
-        if service_info is None or service_info.time == self._advertisement_time:
+        if service_info is None or (
+            service_info.time == self._advertisement_time
+            and service_info.source == self.advertisement_source
+        ):
             return
         age = max(0.0, monotonic() - service_info.time)
         self._advertisement_time = service_info.time
         self.advertisement_rssi = service_info.rssi
+        self.advertisement_source = service_info.source
         self.last_advertisement = datetime.now(timezone.utc) - timedelta(seconds=age)
         self._notify_listeners()
 

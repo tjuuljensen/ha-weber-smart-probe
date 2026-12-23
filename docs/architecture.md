@@ -66,6 +66,13 @@ turns off when the Bluetooth session ends. The entity stays available while
 disconnected. It uses the existing Bluetooth timeout without adding a timer
 or relying on cached advertisements.
 
+While connected, the coordinator looks for the probe address in the current
+Bluetooth scanners' connection slot allocations. It reports the scanner's
+source address as `connection_source` only when exactly one scanner lists
+the probe. Checking the in-memory allocations on state updates lets a late
+slot report appear without reconnecting. The scanner selected for discovery
+can differ from the one that ultimately connects.
+
 After the first temperature read on each connection, the coordinator reads
 Measurement Interval (`2A21`) as unsigned little-endian seconds. Zero or a
 missing value leaves the interval unavailable. This is the probe's sampling
@@ -79,7 +86,8 @@ Each optional read has its own timeout and can fail independently.
 
 A separate task checks Home Assistant's Bluetooth cache every 15 seconds.
 When it finds a new advertisement, it records the received signal strength
-(RSSI) in dBm and uses the age of the advertisement to calculate
+(RSSI) in dBm and `advertisement_source` from the same service info record.
+It uses the age of the advertisement to calculate
 `last_advertisement` in UTC. Checking the cache does not generate a new
 measurement. The last signal value can remain visible after a disconnect.
 
