@@ -10,12 +10,12 @@ from homeassistant.const import (
     UnitOfTime,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_ADDRESS, DOMAIN
-from .coordinator import ProbeCoordinator
+from .const import CONF_ADDRESS
+from .entity import WeberProbeEntity
+from .trend import Trend
 
 
 async def async_setup_entry(
@@ -30,33 +30,13 @@ async def async_setup_entry(
             WeberProbeBodyTemperature(coordinator, address),
             WeberProbeMeasurementInterval(coordinator, address),
             WeberProbeSignal(coordinator, address),
+            WeberProbeTemperatureTrend(coordinator, address),
         ]
     )
 
 
-class WeberProbeSensor(SensorEntity):
+class WeberProbeSensor(WeberProbeEntity, SensorEntity):
     """Share the probe's device identity and coordinator subscription."""
-
-    _attr_has_entity_name = True
-    _attr_should_poll = False
-    _key: str
-
-    def __init__(self, coordinator: ProbeCoordinator, address: str) -> None:
-        self._coordinator = coordinator
-        self._attr_unique_id = f"{address}_{self._key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, address)},
-            manufacturer="Weber",
-            model="Connect Smart Probe and Grate Sensor",
-            name="Weber Smart Probe",
-        )
-
-    async def async_added_to_hass(self) -> None:
-        """Listen for changes until the entity is removed."""
-        await super().async_added_to_hass()
-        self.async_on_remove(
-            self._coordinator.async_add_listener(self.async_write_ha_state)
-        )
 
 
 class WeberProbeTemperature(WeberProbeSensor):
@@ -84,6 +64,25 @@ class WeberProbeTemperature(WeberProbeSensor):
         if (last_measurement_at := self._coordinator.last_measurement_at) is None:
             return None
         return {"last_measurement_at": last_measurement_at.isoformat()}
+
+
+class WeberProbeTemperatureTrend(WeberProbeSensor):
+    """Direction of recent changes at the probe tip."""
+
+    _key = "temperature_trend"
+    _attr_translation_key = _key
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(Trend)
+
+    @property
+    def native_value(self) -> str:
+        """Return the trend for this session."""
+        return self._coordinator.trend.state
+
+    @property
+    def available(self) -> bool:
+        """Only report a trend during a live session."""
+        return self._coordinator.connected
 
 
 class WeberProbeBodyTemperature(WeberProbeSensor):

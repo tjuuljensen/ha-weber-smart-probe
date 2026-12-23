@@ -17,5 +17,24 @@
       "no_devices_found": "No supported Weber Smart Probe is visible to a connectable Bluetooth adapter.",
       "unsupported_device": "This Bluetooth device is not a supported Weber Smart Probe."
     }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connectivity": {
+        "name": "Connectivity"
+      }
+    },
+    "sensor": {
+      "temperature_trend": {
+        "name": "Temperature trend",
+        "state": {
+          "initializing": "Initializing",
+          "heating": "Heating",
+          "cooling": "Cooling",
+          "stabilizing": "Stabilizing",
+          "stable": "Stable"
+        }
+      }
+    }
   }
 }

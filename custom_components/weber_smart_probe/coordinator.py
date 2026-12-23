@@ -28,6 +28,7 @@ from .protocol import (
     measurement_interval_seconds,
     probe_temperature_celsius,
 )
+from .trend import TemperatureTrend
 
 _LOGGER = logging.getLogger(__name__)
 _RECONNECT_DELAY = 30
@@ -43,6 +44,7 @@ class ProbeCoordinator:
         self.address = address
         self._entry_id = entry_id
         self.temperature: float | None = None
+        self.trend = TemperatureTrend()
         self.body_temperature: float | None = None
         self.measurement_interval: int | None = None
         self.last_measurement_at: datetime | None = None
@@ -70,6 +72,7 @@ class ProbeCoordinator:
             _LOGGER.debug("Ignoring unrecognized temperature frame from %s", self.address)
             return
         self.temperature = temperature
+        self.trend.update(monotonic(), temperature)
         self.body_temperature = body_temperature_celsius(payload)
         self.last_measurement_at = datetime.now(timezone.utc)
         self.connected = True
@@ -108,6 +111,7 @@ class ProbeCoordinator:
                     _LOGGER.debug("Could not read Weber Smart Probe %s: %s", self.address, err)
             if self.connected or self.measurement_interval is not None:
                 self.connected = False
+                self.trend = TemperatureTrend()
                 self.measurement_interval = None
                 self._notify_listeners()
             await asyncio.sleep(_RECONNECT_DELAY)

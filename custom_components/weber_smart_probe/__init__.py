@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from .const import CONF_ADDRESS
 from .coordinator import ProbeCoordinator
 
-PLATFORMS = ["sensor"]
+PLATFORMS = ["sensor", "binary_sensor"]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -27,5 +27,5 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload the sensor; Home Assistant cancels the entry's reader task."""
+    """Unload the entities and let Home Assistant cancel the reader tasks."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

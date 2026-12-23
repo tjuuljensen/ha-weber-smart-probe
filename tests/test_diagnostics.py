@@ -10,11 +10,12 @@ if find_spec("homeassistant") is None:
     raise unittest.SkipTest("Requires Home Assistant with Bluetooth dependencies")
 
 from bleak.exc import BleakError
+from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.const import UnitOfTime
 from homeassistant.helpers.entity import EntityCategory
 
-from custom_components.weber_smart_probe import coordinator, sensor
+from custom_components.weber_smart_probe import binary_sensor, coordinator, sensor
 from custom_components.weber_smart_probe.const import (
     CONF_ADDRESS,
     DOMAIN,
@@ -33,7 +34,39 @@ class TestDiagnostics(unittest.IsolatedAsyncioTestCase):
         entry = SimpleNamespace(runtime_data=self.probe, data={CONF_ADDRESS: ADDRESS})
         entities = []
         await sensor.async_setup_entry(self.probe.hass, entry, entities.extend)
-        self.tip, self.body, self.interval, self.signal = entities
+        self.tip, self.body, self.interval, self.signal, self.trend = entities
+        # SensorEntity.state checks the platform for translated units.
+        self.trend.platform_data = SimpleNamespace(
+            domain="sensor", platform_name=DOMAIN, default_language_platform_translations={}
+        )
+        binaries = []
+        await binary_sensor.async_setup_entry(self.probe.hass, entry, binaries.extend)
+        (self.connectivity,) = binaries
+
+    async def test_connectivity_and_tip_trend(self) -> None:
+        self.assertEqual(self.connectivity.unique_id, f"{ADDRESS}_connectivity")
+        self.assertEqual(self.connectivity.device_class, BinarySensorDeviceClass.CONNECTIVITY)
+        self.assertEqual(self.connectivity.entity_category, EntityCategory.DIAGNOSTIC)
+        self.assertTrue(self.connectivity.available)
+        self.assertEqual(self.trend.unique_id, f"{ADDRESS}_temperature_trend")
+        self.assertEqual(self.trend.device_class, SensorDeviceClass.ENUM)
+        self.assertCountEqual(
+            self.trend.options, ["initializing", "heating", "cooling", "stabilizing", "stable"]
+        )
+        for entity in (self.connectivity, self.trend):
+            self.assertEqual(entity.device_info, self.tip.device_info)
+            self.assertFalse(entity.should_poll)
+        self.probe._handle_frame(None, FRAME[:5])
+        self.assertFalse(self.connectivity.is_on)
+        self.assertFalse(self.trend.available)
+        with patch.object(coordinator, "monotonic", side_effect=[0, 15, 30]):
+            self.probe._handle_frame(None, FRAME)
+            self.assertTrue(self.connectivity.is_on)
+            self.assertTrue(self.trend.available)
+            self.assertEqual(self.trend.native_value, "initializing")
+            self.probe._handle_frame(None, FRAME)
+            self.probe._handle_frame(None, FRAME[:6] + b"\x03\x01\xff\x7f")
+            self.assertEqual(self.trend.state, "heating")
 
     async def test_entity_identity_and_body_data(self) -> None:
         self.assertEqual(self.tip.unique_id, f"{ADDRESS}_probe_temperature")
@@ -83,7 +116,21 @@ class TestDiagnostics(unittest.IsolatedAsyncioTestCase):
         client.read_gatt_char.side_effect = [
             FRAME, b"\x02\x00", b"", FRAME, BleakError("missing"), TimeoutError()
         ]
+        # Deliver two notifications before the first explicit read, so the
+        # first session has a trend that must be cleared on disconnect.
+        async def start_notify(characteristic, callback):
+            if client.start_notify.await_count == 1:
+                callback(characteristic, FRAME)
+                callback(characteristic, FRAME)
+
+        client.start_notify.side_effect = start_notify
         states = []
+        connections = []
+        self.probe.async_add_listener(
+            lambda: connections.append(
+                (self.connectivity.state, self.trend.state if self.trend.available else None)
+            )
+        )
         self.probe.async_add_listener(
             lambda: states.append(
                 (self.tip.available, self.body.available, self.interval.native_value)
@@ -97,6 +144,7 @@ class TestDiagnostics(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(coordinator.bluetooth, "async_ble_device_from_address"),
             patch.object(coordinator, "establish_connection", connect),
+            patch.object(coordinator, "monotonic", side_effect=[0, 15, 30, 45]),
             patch.object(
                 coordinator.asyncio, "sleep", side_effect=[None, asyncio.CancelledError]
             ),
@@ -105,6 +153,19 @@ class TestDiagnostics(unittest.IsolatedAsyncioTestCase):
             async with asyncio.timeout(2):
                 await self.probe.async_run()
 
+        self.assertEqual(
+            connections,
+            [
+                ("on", "initializing"),
+                ("on", "initializing"),
+                ("on", "stable"),
+                ("on", "stable"),
+                ("off", None),
+                ("on", "initializing"),
+                ("off", None),
+            ],
+        )
+        self.assertTrue(self.connectivity.available)
         self.assertEqual(
             [call.args[0] for call in client.read_gatt_char.await_args_list],
             [
@@ -116,6 +177,8 @@ class TestDiagnostics(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             states,
             [
+                (True, True, None),
+                (True, True, None),
                 (True, True, None),
                 (True, True, 2),
                 (False, False, None),

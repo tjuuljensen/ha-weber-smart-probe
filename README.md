@@ -55,12 +55,31 @@ temperature limits.
 
 Add **Probe temperature** to your dashboard or use it to trigger a notification
 when the tip temperature rises above a target you choose. If you use an
-automation, consider a separate alert for when the sensor becomes **Unavailable**.
+automation, consider a separate alert when **Connectivity** changes from
+`on` to `off`.
+
+**Temperature trend** follows the metal tip whether you use it in food or
+at grate level. It uses up to one minute of readings. You can use these
+states in automations.
+
+| State | Meaning |
+| --- | --- |
+| `initializing` | Collecting at least three readings spanning 30 seconds after connecting or a gap in readings. |
+| `heating` | The tip temperature is rising. |
+| `cooling` | The tip temperature is falling. |
+| `stabilizing` | Heating or cooling has slowed. The trend waits 20 seconds before settling on Stable if neither direction resumes. |
+| `stable` | The temperature is changing slowly or staying steady. |
+| `unavailable` | There is no live reading. The next connection starts a fresh trend. |
 
 ### Device information and diagnostics
 
 Open the probe's device page to see its **Firmware** version when available.
-Under **Diagnostics**, **Body temperature** shows the estimated temperature
+Under **Diagnostics**, **Connectivity** turns on with the first valid tip
+reading and off when the Bluetooth session ends. In a test on Home Assistant
+Yellow, the disconnect took about 11 seconds after the last signal. Timing
+can vary. An off state can also mean the probe is out of range.
+
+**Body temperature** shows the estimated temperature
 inside the round electronics housing. Use the metal tip for food or grate
 temperature.
 

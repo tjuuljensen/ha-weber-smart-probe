@@ -19,7 +19,8 @@ Checking both identifiers avoids offering unrelated Weber devices.
 
 Automatic discovery and manual selection use the same Bluetooth address as
 the unique ID. Home Assistant stores that address in the configuration entry
-and groups all four [sensor entities](../custom_components/weber_smart_probe/sensor.py)
+and groups the [sensors](../custom_components/weber_smart_probe/sensor.py) and
+[connectivity binary sensor](../custom_components/weber_smart_probe/binary_sensor.py)
 under one device.
 
 ## Temperature readings
@@ -40,10 +41,30 @@ define safe operating temperatures for either part.
 Each valid tip reading updates `last_measurement_at`, even when the value
 stays the same. A malformed body field makes only Body temperature unavailable.
 Frames with an invalid length or tip reading are ignored. On disconnect,
-the coordinator marks both temperatures and the interval unavailable, keeps
-the previous timestamp in memory and waits 30 seconds before trying again.
+the coordinator marks both temperatures, trend and interval unavailable,
+discards the trend history, keeps the previous measurement timestamp in memory
+and waits 30 seconds before trying again.
+
+## Temperature trend
+
+The [trend calculation](../custom_components/weber_smart_probe/trend.py)
+fits a line to the last 60 seconds of valid tip readings. It uses monotonic
+arrival times to account for uneven Bluetooth delivery. It needs at least
+three readings spanning 30 seconds. The housing temperature and display
+unit have no effect on the result.
+
+Heating starts at +0.30 °C/min and cooling at −0.30 °C/min. A smaller
+threshold of 0.15 °C/min in the same direction keeps an established trend
+from flickering. When the rate drops to that threshold or below, the sensor
+shows Stabilizing for 20 seconds before reporting Stable. A new heating or
+cooling trend can interrupt this wait.
 
 ## Connection diagnostics
+
+Connectivity starts off, turns on with the first valid tip measurement and
+turns off when the Bluetooth session ends. The entity stays available while
+disconnected. It uses the existing Bluetooth timeout without adding a timer
+or relying on cached advertisements.
 
 After the first temperature read on each connection, the coordinator reads
 Measurement Interval (`2A21`) as unsigned little-endian seconds. Zero or a

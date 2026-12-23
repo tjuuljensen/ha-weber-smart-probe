@@ -30,6 +30,14 @@ with the Weber Connect app.
 | Room temperature | `11 01` | 27.3 °C |
 | Warmed tip | `5e 01` | 35.0 °C |
 
+## Power-off timing
+
+On 2026-12-23, we switched off the connected probe while monitoring BlueZ
+and Home Assistant Yellow. BlueZ reported `org.bluez.Reason.Timeout` 10.68
+seconds after the last observed signal strength update. Home Assistant marked
+the tip temperature unavailable about 7 milliseconds later. We saw no explicit
+power-off message. The time of the physical button press was not recorded.
+
 ## GATT inventory
 
 On 2026-12-23, we inspected the services that BlueZ reported on Home Assistant
