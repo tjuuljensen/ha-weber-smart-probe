@@ -55,6 +55,31 @@ class TestProbeTemperature(unittest.TestCase):
         )
 
 
+class TestBattery(unittest.TestCase):
+    """Compare depleted and full battery captures with boundary cases."""
+
+    def test_battery_swap(self) -> None:
+        depleted = bytes.fromhex("89 00 00 30 00 00 00 00 00 00")
+        restored = bytes.fromhex("40 00 00 20 64 02 f0 00 1b 01")
+        self.assertEqual(protocol.battery_percentage(depleted), 0)
+        self.assertIsNone(protocol.probe_temperature_celsius(depleted))
+        self.assertIsNone(protocol.body_temperature_celsius(depleted))
+        self.assertEqual(protocol.battery_percentage(restored), 100)
+        self.assertEqual(protocol.probe_temperature_celsius(restored), 24.0)
+        self.assertEqual(protocol.body_temperature_celsius(restored), 28.3)
+
+    def test_zero_degrees_and_invalid_battery(self) -> None:
+        frame = bytearray.fromhex("40 00 00 20 01 02 00 00 00 00")
+        self.assertEqual(protocol.battery_percentage(frame), 1)
+        self.assertEqual(protocol.probe_temperature_celsius(frame), 0.0)
+        self.assertEqual(protocol.body_temperature_celsius(frame), 0.0)
+        self.assertIsNone(protocol.battery_percentage(frame[:4]))
+        self.assertIsNone(protocol.battery_percentage(frame + b"\x00"))
+        frame[4] = 101
+        self.assertIsNone(protocol.battery_percentage(frame))
+        self.assertEqual(protocol.probe_temperature_celsius(frame), 0.0)
+
+
 class TestDeviceCharacteristics(unittest.TestCase):
     """Verify optional GATT values independently of the notification frame."""
 

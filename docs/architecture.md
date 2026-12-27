@@ -2,7 +2,7 @@
 
 Home Assistant uses two Bluetooth data sources for the same probe. A broadcast
 identifies the device and supplies the signal strength. An active connection
-delivers the tip and body temperatures, measurement interval and firmware
+delivers the tip and body temperatures, battery level, measurement interval and firmware
 revision. Signal strength can update independently of temperature.
 
 For setup and connection problems, see the [user guide](../README.md).
@@ -23,7 +23,7 @@ and groups the [sensors](../custom_components/weber_smart_probe/sensor.py) and
 [connectivity binary sensor](../custom_components/weber_smart_probe/binary_sensor.py)
 under one device.
 
-## Temperature readings
+## Battery and temperature readings
 
 Each entry has a [coordinator](../custom_components/weber_smart_probe/coordinator.py)
 that asks Home Assistant for a connectable Bluetooth device. It subscribes to
@@ -32,16 +32,22 @@ reads it immediately and reads it again every 60 seconds while connected.
 The integration does not change probe settings.
 
 The [decoder](../custom_components/weber_smart_probe/protocol.py) accepts
-ten-byte frames. It reads bytes 6–7 for the tip and 8–9 for the housing,
-counting from zero. Both are interpreted as signed little-endian integers
+ten-byte frames. It uses byte 4 (counting from zero) as an estimated battery
+percentage. Values above 100 make only the battery sensor unavailable.
+At 0%, the coordinator keeps the connection active, clears both temperatures
+and resets the trend without advancing `last_measurement_at`.
+
+The decoder reads bytes 6–7 for the tip and 8–9 for the housing.
+Both are interpreted as signed little-endian integers
 in tenths of a degree Celsius. The decoder applies the existing sanity bounds
 of absolute zero to 421 °C to each field separately. These bounds do not
 define safe operating temperatures for either part.
 
 Each valid tip reading updates `last_measurement_at`, even when the value
 stays the same. A malformed body field makes only Body temperature unavailable.
-Frames with an invalid length or tip reading are ignored. On disconnect,
-the coordinator marks both temperatures, trend and interval unavailable,
+Frames with an invalid length or an out-of-range tip reading are ignored
+during normal operation. On disconnect, the coordinator marks the battery,
+both temperatures, trend and interval unavailable,
 discards the trend history, keeps the previous measurement timestamp in memory
 and waits 30 seconds before trying again.
 
@@ -61,8 +67,8 @@ cooling trend can interrupt this wait.
 
 ## Connection diagnostics
 
-Connectivity starts off, turns on with the first valid tip measurement and
-turns off when the Bluetooth session ends. The entity stays available while
+Connectivity starts off, turns on with the first recognized frame (including
+a depleted battery) and turns off when the Bluetooth session ends. The entity stays available while
 disconnected. It uses the existing Bluetooth timeout without adding a timer
 or relying on cached advertisements.
 

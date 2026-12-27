@@ -23,6 +23,7 @@ from .const import (
     TEMPERATURE_CHARACTERISTIC,
 )
 from .protocol import (
+    battery_percentage,
     body_temperature_celsius,
     firmware_revision,
     measurement_interval_seconds,
@@ -43,6 +44,7 @@ class ProbeCoordinator:
         self.hass = hass
         self.address = address
         self._entry_id = entry_id
+        self.battery: int | None = None
         self.temperature: float | None = None
         self.trend = TemperatureTrend()
         self.body_temperature: float | None = None
@@ -68,14 +70,19 @@ class ProbeCoordinator:
 
     @callback
     def _handle_frame(self, _characteristic: object, payload: bytearray) -> None:
+        battery = battery_percentage(payload)
         temperature = probe_temperature_celsius(payload)
-        if temperature is None:
+        if temperature is None and battery != 0:
             _LOGGER.debug("Ignoring unrecognized temperature frame from %s", self.address)
             return
+        self.battery = battery
         self.temperature = temperature
-        self.trend.update(monotonic(), temperature)
         self.body_temperature = body_temperature_celsius(payload)
-        self.last_measurement_at = datetime.now(timezone.utc)
+        if temperature is None:
+            self.trend = TemperatureTrend()
+        else:
+            self.trend.update(monotonic(), temperature)
+            self.last_measurement_at = datetime.now(timezone.utc)
         self.connected = True
         self._notify_listeners()
 

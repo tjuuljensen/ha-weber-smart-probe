@@ -6,8 +6,8 @@ Track the temperature at the metal tip of a **Weber Connect Smart Probe and Grat
 in Home Assistant. Readings arrive over local Bluetooth without the Weber app
 or a Weber account.
 
-This community integration is independent of Weber. It does not report battery
-level or control the grill. Follow Weber's guidance on probe placement and
+This community integration is independent of Weber and does not control
+the grill. Follow Weber's guidance on probe placement and
 temperature limits.
 
 ## Before you start
@@ -69,15 +69,21 @@ states in automations.
 | `cooling` | The tip temperature is falling. |
 | `stabilizing` | Heating or cooling has slowed. The trend waits 20 seconds before settling on Stable if neither direction resumes. |
 | `stable` | The temperature is changing slowly or staying steady. |
-| `unavailable` | There is no live reading. The next connection starts a fresh trend. |
+| `unavailable` | There is no live reading. The trend starts fresh when readings resume. |
 
 ### Device information and diagnostics
 
 Open the probe's device page to see its **Firmware** version when available.
-Under **Diagnostics**, **Connectivity** turns on with the first valid tip
-reading and off when the Bluetooth session ends. In a test on Home Assistant
+Under **Diagnostics**, **Connectivity** turns on with the first recognized
+measurement frame and off when the Bluetooth session ends. In a test on Home Assistant
 Yellow, the disconnect took about 11 seconds after the last signal. Timing
 can vary. An off state can also mean the probe is out of range.
+
+**Battery** shows the probe's estimated charge while connected. We observed
+0% with a depleted battery and 100% with a full one. Intermediate percentages
+are [unverified](docs/bluetooth.md#battery). At 0%, **Probe temperature**,
+**Body temperature** and **Temperature trend** become unavailable even if
+**Connectivity** stays on. Replace the battery to resume readings.
 
 **Body temperature** shows the estimated temperature
 inside the round electronics housing. Use the metal tip for food or grate
@@ -121,6 +127,7 @@ tells you nothing about the signal at the proxy.
 | Symptom | What to do |
 | --- | --- |
 | The probe is missing from the list | Wake it, move it closer and check that the adapter or proxy can make active connections. Open **Add integration** again to refresh the list. |
+| The probe is connected but both temperatures are **Unavailable** | Check **Battery** under **Diagnostics**. Replace the battery if it reads 0%. |
 | The temperature stays **Unavailable** | Check that the probe is awake and in range. Home Assistant retries automatically after a 30-second pause. If a phone may be connected to the probe, try disconnecting the probe in the Weber app or briefly turning off Bluetooth on that phone to see whether readings resume. |
 | Home Assistant says the probe is already configured | Open the existing **Weber Smart Probe** entry in **Settings > Devices & services** to find its device and sensors. |
 

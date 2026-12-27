@@ -11,8 +11,8 @@ if find_spec("homeassistant") is None:
 
 from bleak.exc import BleakError
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
-from homeassistant.components.sensor import SensorDeviceClass
-from homeassistant.const import UnitOfTime
+from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
+from homeassistant.const import PERCENTAGE, UnitOfTime
 from homeassistant.helpers.entity import EntityCategory
 
 from custom_components.weber_smart_probe import binary_sensor, coordinator, sensor
@@ -28,6 +28,8 @@ ADDRESS = "00:11:22:33:44:55"
 LOCAL = "00:11:22:33:44:66"
 PROXY = "00:11:22:33:44:77"
 FRAME = bytearray.fromhex("46 02 00 00 64 02 f9 00 0e 01")
+DEPLETED = bytearray.fromhex("89 00 00 30 00 00 00 00 00 00")
+RESTORED = bytearray.fromhex("40 00 00 20 64 02 f0 00 1b 01")
 
 
 class TestDiagnostics(unittest.IsolatedAsyncioTestCase):
@@ -36,7 +38,7 @@ class TestDiagnostics(unittest.IsolatedAsyncioTestCase):
         entry = SimpleNamespace(runtime_data=self.probe, data={CONF_ADDRESS: ADDRESS})
         entities = []
         await sensor.async_setup_entry(self.probe.hass, entry, entities.extend)
-        self.tip, self.body, self.interval, self.signal, self.trend = entities
+        self.tip, self.body, self.interval, self.signal, self.trend, self.battery = entities
         # SensorEntity.state checks the platform for translated units.
         self.trend.platform_data = SimpleNamespace(
             domain="sensor", platform_name=DOMAIN, default_language_platform_translations={}
@@ -89,6 +91,52 @@ class TestDiagnostics(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.body.available)
         self.assertTrue(self.tip.available)
         self.assertEqual(self.tip.native_value, 24.9)
+
+    async def test_depleted_battery_on_first_frame(self) -> None:
+        self.assertEqual(self.battery.unique_id, f"{ADDRESS}_battery")
+        self.assertEqual(self.battery.device_class, SensorDeviceClass.BATTERY)
+        self.assertEqual(self.battery.state_class, SensorStateClass.MEASUREMENT)
+        self.assertEqual(self.battery.native_unit_of_measurement, PERCENTAGE)
+        self.assertEqual(self.battery.entity_category, EntityCategory.DIAGNOSTIC)
+        self.assertFalse(self.battery.available)
+        self.probe._handle_frame(None, DEPLETED)
+        self.assertTrue(self.battery.available)
+        self.assertEqual(self.battery.native_value, 0)
+        self.assertTrue(self.connectivity.is_on)
+        self.assertIsNone(self.tip.extra_state_attributes)
+        for entity in (self.tip, self.body, self.trend):
+            self.assertFalse(entity.available)
+
+    async def test_depletion_and_recovery(self) -> None:
+        with patch.object(coordinator, "monotonic", side_effect=[0, 15, 30, 45]):
+            for _ in range(3):
+                self.probe._handle_frame(None, FRAME)
+            self.assertEqual(self.trend.state, "stable")
+            last_valid = self.probe.last_measurement_at
+            listener = Mock()
+            self.probe.async_add_listener(listener)
+            self.probe._handle_frame(None, DEPLETED)
+            listener.assert_called_once_with()
+            self.assertEqual(self.probe.last_measurement_at, last_valid)
+            self.assertEqual(self.battery.native_value, 0)
+            for entity in (self.tip, self.body, self.trend):
+                self.assertFalse(entity.available)
+            self.probe._handle_frame(None, RESTORED)
+        for entity in (self.tip, self.body, self.trend, self.battery):
+            self.assertTrue(entity.available)
+        self.assertEqual(self.battery.native_value, 100)
+        self.assertEqual(self.tip.native_value, 24.0)
+        self.assertEqual(self.body.native_value, 28.3)
+        self.assertEqual(self.trend.state, "initializing")
+
+    async def test_invalid_battery_only_affects_battery_sensor(self) -> None:
+        self.probe._handle_frame(None, FRAME)
+        invalid = FRAME.copy()
+        invalid[4] = 255
+        self.probe._handle_frame(None, invalid)
+        self.assertFalse(self.battery.available)
+        self.assertTrue(self.tip.available)
+        self.assertTrue(self.body.available)
 
     async def test_advertisement_and_connection_can_use_different_adapters(self) -> None:
         local = Mock(source=LOCAL)
@@ -235,6 +283,7 @@ class TestDiagnostics(unittest.IsolatedAsyncioTestCase):
             ],
         )
         self.assertTrue(self.connectivity.available)
+        self.assertFalse(self.battery.available)
         self.assertEqual(
             [call.args[0] for call in client.read_gatt_char.await_args_list],
             [

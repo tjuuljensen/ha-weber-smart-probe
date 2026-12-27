@@ -5,6 +5,7 @@ from __future__ import annotations
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
+    PERCENTAGE,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     UnitOfTemperature,
     UnitOfTime,
@@ -31,6 +32,7 @@ async def async_setup_entry(
             WeberProbeMeasurementInterval(coordinator, address),
             WeberProbeSignal(coordinator, address),
             WeberProbeTemperatureTrend(coordinator, address),
+            WeberProbeBattery(coordinator, address),
         ]
     )
 
@@ -81,8 +83,8 @@ class WeberProbeTemperatureTrend(WeberProbeSensor):
 
     @property
     def available(self) -> bool:
-        """Only report a trend during a live session."""
-        return self._coordinator.connected
+        """Only report a trend while the tip has a live reading."""
+        return self._coordinator.connected and self._coordinator.temperature is not None
 
 
 class WeberProbeBodyTemperature(WeberProbeSensor):
@@ -103,6 +105,27 @@ class WeberProbeBodyTemperature(WeberProbeSensor):
     @property
     def available(self) -> bool:
         """Require a live frame with a valid body field."""
+        return self._coordinator.connected and self.native_value is not None
+
+
+class WeberProbeBattery(WeberProbeSensor):
+    """Estimated battery level in the latest measurement frame."""
+
+    _key = "battery"
+    _attr_name = "Battery"
+    _attr_device_class = SensorDeviceClass.BATTERY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    @property
+    def native_value(self) -> int | None:
+        """Return the reported percentage, including zero."""
+        return self._coordinator.battery
+
+    @property
+    def available(self) -> bool:
+        """Require a live frame with a valid battery field."""
         return self._coordinator.connected and self.native_value is not None
 
 

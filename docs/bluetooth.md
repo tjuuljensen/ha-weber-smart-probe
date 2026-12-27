@@ -70,14 +70,14 @@ Both Service Changed and the measurement characteristic had a Client Characteris
 
 ## Measurement frame
 
-Offsets are zero-based. The integration decodes the tip and housing fields.
+Offsets are zero-based. The integration decodes the battery, tip and housing fields.
 
 | Bytes | Interpretation | Evidence |
 | --- | --- | --- |
 | 0–1 | Likely sample counter | Increments by one per sample, including when both temperatures stay constant. The rollover from `ff 01` to `00 02` shows little-endian order. The full counter width is unknown. |
-| 2–3 | Unknown | `00 00` in this capture, `00 b0` in the earlier tests. |
-| 4 | Possible battery percentage | Always `64` hex (100 decimal). Weber Connect on iPhone showed a full battery icon. |
-| 5 | Unknown | Always `02`. This matches the measurement interval but could be unrelated. |
+| 2–3 | Unknown | Byte 3 varied even with the same full battery. |
+| 4 | Estimated battery percentage | `64` hex (100 decimal) with a full battery and `00` with a depleted one. |
+| 5 | Unknown | `02` with valid temperatures and `00` with the depleted battery. |
 | 6–7 | Tip temperature | Signed little-endian integer in tenths of a degree Celsius, previously compared with Weber Connect. |
 | 8–9 | Likely housing temperature | Interpreted as little-endian tenths of a degree Celsius. Only positive readings observed. |
 
@@ -102,4 +102,18 @@ Across 123 consecutive sample numbers (411–533), the tip stayed between 25.1 a
 
 ### Battery
 
-The resolved services exposed neither Battery Service (`180F`) nor Battery Level (`2A19`). BlueZ also exposed no Battery1 interface for the probe. A constant byte cannot establish a percentage. Compare byte 4 with Weber Connect at two distinct battery levels, including one below full, before exposing a percentage. If the app only shows broad ranges, compare transitions and report only the granularity supported by the evidence.
+The probe exposed no standard Battery Service (`180F`), Battery Level
+characteristic (`2A19`) or BlueZ Battery1 interface. On 2026-12-25 we
+compared the measurement frames before and after swapping batteries.
+
+| Battery | Frame (hex) | Byte 4 (decimal) | Tip | Housing |
+| --- | --- | ---: | ---: | ---: |
+| Full | `74 03 00 70 64 02 fb 00 fc 00` | 100 | 25.1 °C | 25.2 °C |
+| Depleted | `89 00 00 30 00 00 00 00 00 00` | 0 | Unavailable | Unavailable |
+| Full battery reinserted | `40 00 00 20 64 02 f0 00 1b 01` | 100 | 24.0 °C | 28.3 °C |
+
+With the depleted battery, Weber Connect showed a nearly empty battery
+icon and dashes for temperature. The counter kept advancing while bytes
+4–9 stayed at zero. Home Assistant had reported 1% for that battery in
+a different device. We have no independent measurements of intermediate
+levels or evidence that the scale is linear.

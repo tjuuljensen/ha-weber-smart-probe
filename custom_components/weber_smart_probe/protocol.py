@@ -1,9 +1,17 @@
 """Decode observed Weber Connect Smart Probe GATT values."""
 
 
+def battery_percentage(payload: bytes | bytearray) -> int | None:
+    """Read the estimated battery percentage from byte 4 of a measurement."""
+    if len(payload) != 10 or payload[4] > 100:
+        return None
+    return payload[4]
+
+
 def _temperature_celsius(payload: bytes | bytearray, offset: int) -> float | None:
-    """Apply the existing frame sanity checks independently to each field."""
-    if len(payload) != 10:
+    """Reject depleted-battery readings and validate each temperature separately."""
+    # At 0% the probe sends placeholders and Weber Connect shows dashes.
+    if len(payload) != 10 or battery_percentage(payload) == 0:
         return None
 
     raw = int.from_bytes(payload[offset : offset + 2], "little", signed=True)
